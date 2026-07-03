@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PulsePoll — Premium Real-Time Polling</title>
+  <meta name="description" content="Engage your audience with PulsePoll, a high-fidelity real-time polling application with instant synchronization.">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header>
+      <div class="logo-section">
+        <div class="logo-icon">
+          <!-- Bar Chart SVG -->
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        </div>
+        <div>
+          <h1 id="app-title">PulsePoll</h1>
+        </div>
+      </div>
+      <div class="controls-section">
+        <div class="live-badge">
+          <span class="live-dot"></span>
+          <span>Live Sync</span>
+        </div>
+        <button class="theme-btn" id="themeToggle" onclick="toggleTheme()" aria-label="Toggle Theme">
+          <!-- Sun Icon -->
+          <svg class="sun-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="M4.93 4.93l1.41 1.41"></path><path d="M17.66 17.66l1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="M6.34 17.66l-1.41 1.41"></path><path d="M19.07 4.93l-1.41 1.41"></path></svg>
+          <!-- Moon Icon -->
+          <svg class="moon-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Layout Grid -->
+    <div class="app-grid">
+      <!-- Sidebar / Creation Pane -->
+      <aside class="sticky-panel">
+        <div class="card fade-in">
+          <h2>
+            <!-- Plus Circle SVG -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 12h8"></path><path d="M12 8v8"></path></svg>
+            Create New Poll
+          </h2>
+          <div style="margin-top: 1.5rem;">
+            <div class="form-group">
+              <label for="pollCategory">Category</label>
+              <select id="pollCategory">
+                <option value="General">General</option>
+                <option value="Technology">Technology</option>
+                <option value="Design">Design</option>
+                <option value="Development">Development</option>
+                <option value="Life">Life</option>
+                <option value="Fun">Fun</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="pollQuestion">Question</label>
+              <input type="text" id="pollQuestion" placeholder="E.g., What is your favorite remote setup?">
+            </div>
+
+            <div class="form-group">
+              <label>Options</label>
+              <div id="optionsInputsContainer">
+                <div class="option-input-row">
+                  <input type="text" class="poll-option-input" placeholder="Option 1">
+                  <button class="remove-opt-btn" onclick="removeOptionField(this)" style="visibility:hidden;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                  </button>
+                </div>
+                <div class="option-input-row">
+                  <input type="text" class="poll-option-input" placeholder="Option 2">
+                  <button class="remove-opt-btn" onclick="removeOptionField(this)" style="visibility:hidden;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem;">
+              <button class="btn btn-secondary btn-full" onclick="addOptionField()">
+                <!-- Plus Icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                Add Option
+              </button>
+              <button class="btn btn-primary btn-full" onclick="submitPoll()">
+                <!-- Check Icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>
+                Publish Poll
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Poll Feed Section -->
+      <main>
+        <!-- Filter & Search -->
+        <section class="filter-bar fade-in">
+          <div class="search-box">
+            <!-- Search Icon -->
+            <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            <input type="text" id="searchBar" placeholder="Search polls by question..." oninput="triggerFilter()">
+          </div>
+          <div class="categories-scroll">
+            <span class="category-chip active" onclick="selectCategoryFilter(this, 'All')">All</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'General')">General</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'Technology')">Technology</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'Design')">Design</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'Development')">Development</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'Life')">Life</span>
+            <span class="category-chip" onclick="selectCategoryFilter(this, 'Fun')">Fun</span>
+          </div>
+        </section>
+
+        <!-- Active Polls List -->
+        <section class="polls-feed" id="pollsFeedContainer"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer"></div>
+
+  <script>
+    // Initialize Web Socket connection
+    const socket = io();
+    
+    // Persistent Local Client UUID Setup
+    let clientId = localStorage.getItem('poll_client_uuid');
+    if (!clientId) {
+      clientId = 'client_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+      localStorage.setItem('poll_client_uuid', clientId);
+    }
+
+    let activePolls = [];
+    let myVotes = {};
+    let activeFilterCategory = 'All';
+    let justPublishedSelf = false;
+
+    // Connect & identify client
+    socket.on('connect', () => {
+      console.log('Connected to server!');
+      socket.emit('client:register', clientId);
+    });
+
+    // Handle initial state and updates
+    socket.on('polls:update', (polls) => {
+      activePolls = polls.sort((a, b) => b.createdAt - a.createdAt);
+      renderFeed();
+      highlightSharedPollOnLoad();
+    });
+
+    // Handle user's updated votes list
+    socket.on('client:votes', (votes) => {
+      myVotes = votes;
+      renderFeed();
+    });
+
+    // Handle toast notification when someone else creates a poll
+    socket.on('poll:created', (poll) => {
+      if (justPublishedSelf) {
+        justPublishedSelf = false;
+        return; // Don't toast for your own published polls
+      }
+      showToast('New Poll Available', `"${poll.question}" in ${poll.category}`, 'info');
+    });
+
+    // Submit a newly created poll
+    function submitPoll() {
+      const questionField = document.getElementById('pollQuestion');
+      const question = questionField.value.trim();
+      const category = document.getElementById('pollCategory').value;
+      const optionInputs = document.querySelectorAll('.poll-option-input');
+      const options = Array.from(optionInputs).map(inp => inp.value.trim()).filter(Boolean);
+
+      if (!question) {
+        showToast('Error', 'Please enter a poll question.', 'error');
+        questionField.focus();
+        return;
+      }
+      if (options.length < 2) {
+        showToast('Error', 'Please provide at least 2 option responses.', 'error');
+        return;
+      }
+
+      justPublishedSelf = true;
+      socket.emit('poll:create', { question, options, category });
+
+      // Reset form fields
+      questionField.value = '';
+      document.getElementById('pollCategory').value = 'General';
+      
+      const container = document.getElementById('optionsInputsContainer');
+      container.innerHTML = `
+        <div class="option-input-row">
+          <input type="text" class="poll-option-input" placeholder="Option 1">
+          <button class="remove-opt-btn" onclick="removeOptionField(this)" style="visibility:hidden;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          </button>
+        </div>
+        <div class="option-input-row">
+          <input type="text" class="poll-option-input" placeholder="Option 2">
+          <button class="remove-opt-btn" onclick="removeOptionField(this)" style="visibility:hidden;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          </button>
+        </div>
+      `;
+      showToast('Success', 'Your poll has been published successfully!', 'success');
+    }
+
+    // Dynamic Option Form Operations
+    function addOptionField() {
+      const container = document.getElementById('optionsInputsContainer');
+      const currentCount = container.children.length;
+      
+      if (currentCount >= 8) {
+        showToast('Info', 'A maximum of 8 options is allowed.', 'info');
+        return;
+      }
+
+      const row = document.createElement('div');
+      row.className = 'option-input-row';
+      row.innerHTML = `
+        <input type="text" class="poll-option-input" placeholder="Option ${currentCount + 1}">
+        <button class="remove-opt-btn" onclick="removeOptionField(this)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      `;
+      container.appendChild(row);
+      row.querySelector('input').focus();
+      
+      // Update cleanups
+      updateRemoveButtonVisibility();
+    }
+
+    function removeOptionField(button) {
+      const row = button.parentElement;
+      const container = document.getElementById('optionsInputsContainer');
+      
+      if (container.children.length > 2) {
+        row.remove();
+        // Re-number placeholders
+        const inputs = container.querySelectorAll('.poll-option-input');
+        inputs.forEach((inp, idx) => {
+          inp.placeholder = `Option ${idx + 1}`;
+        });
+      }
+      updateRemoveButtonVisibility();
+    }
+
+    function updateRemoveButtonVisibility() {
+      const container = document.getElementById('optionsInputsContainer');
+      const buttons = container.querySelectorAll('.remove-opt-btn');
+      const isVisible = container.children.length > 2;
+      buttons.forEach(btn => {
+        btn.style.visibility = isVisible ? 'visible' : 'hidden';
+      });
+    }
+
+    // Interaction Handlers (Vote, Delete, Share)
+    function handleVote(pollId, idx) {
+      socket.emit('poll:vote', { pollId, optionIndex: idx, clientId });
+    }
+
+    function handleDeletePoll(pollId) {
+      if (confirm('Are you sure you want to delete this poll? This action cannot be undone.')) {
+        socket.emit('poll:delete', { pollId, clientId });
+        showToast('Removed', 'Poll has been deleted.', 'info');
+      }
+    }
+
+    function handleSharePoll(pollId) {
+      const url = `${window.location.origin}${window.location.pathname}?poll=${pollId}`;
+      navigator.clipboard.writeText(url)
+        .then(() => {
+          showToast('Copied', 'Share link copied to clipboard!', 'success');
+        })
+        .catch(err => {
+          showToast('Error', 'Could not copy link.', 'error');
+        });
+    }
+
+    // Filter controls
+    function selectCategoryFilter(chipElement, category) {
+      document.querySelectorAll('.category-chip').forEach(c => c.classList.remove('active'));
+      chipElement.classList.add('active');
+      activeFilterCategory = category;
+      renderFeed();
+    }
+
+    function triggerFilter() {
+      renderFeed();
+    }
+
+    // View Renderers
+    function renderFeed() {
+      const feedContainer = document.getElementById('pollsFeedContainer');
+      const searchQuery = document.getElementById('searchBar').value.toLowerCase().trim();
+
+      // Filter local memory poll cache
+      let filteredPolls = activePolls;
+      
+      if (activeFilterCategory !== 'All') {
+        filteredPolls = filteredPolls.filter(p => p.category === activeFilterCategory);
+      }
+      
+      if (searchQuery) {
+        filteredPolls = filteredPolls.filter(p => p.question.toLowerCase().includes(searchQuery));
+      }
+
+      if (filteredPolls.length === 0) {
+        feedContainer.innerHTML = `
+          <div class="card empty-state fade-in">
+            <svg class="empty-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <p>No active polls match your selection. Create one on the left panel!</p>
+          </div>
+        `;
+        return;
+      }
+
+      feedContainer.innerHTML = filteredPolls.map(poll => {
+        // Calculate percentages & leader
+        const maxVotes = Math.max(...poll.options.map(o => o.votes), 0);
+        const myVoteIndex = myVotes[poll.id];
+
+        // Format dates
+        const dateStr = new Date(poll.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' • ' + new Date(poll.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+        return `
+          <div class="card poll-card fade-in" id="${poll.id}">
+            <div class="poll-header">
+              <div>
+                <div class="poll-meta">
+                  <span class="poll-category">${escapeHtml(poll.category)}</span>
+                  <span class="poll-time">${dateStr}</span>
+                </div>
+                <h3 class="poll-question">${escapeHtml(poll.question)}</h3>
+              </div>
+              <div class="poll-actions">
+                <button class="share-poll-btn" onclick="handleSharePoll('${poll.id}')" title="Copy Share Link">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                </button>
+                <button class="delete-poll-btn" onclick="handleDeletePoll('${poll.id}')" title="Delete Poll">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="options-list">
+              ${poll.options.map((opt, idx) => {
+                const percent = poll.totalVotes > 0 ? Math.round((opt.votes / poll.totalVotes) * 100) : 0;
+                const isSelected = myVoteIndex === idx;
+                const isLeader = maxVotes > 0 && opt.votes === maxVotes;
+                const progressWidth = poll.totalVotes > 0 ? (opt.votes / maxVotes * 100) : 0;
+
+                return `
+                  <div class="poll-option ${isSelected ? 'selected' : ''} ${isLeader ? 'leader' : ''}" onclick="handleVote('${poll.id}', ${idx})">
+                    <div class="option-progress-bar" style="width: ${progressWidth}%"></div>
+                    <div class="option-content">
+                      <div class="option-text-wrapper">
+                        <span class="selected-check">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M20 6 9 17l-5-5"></path></svg>
+                        </span>
+                        <span class="option-text">${escapeHtml(opt.text)}</span>
+                      </div>
+                      <div class="option-stats">
+                        <span class="option-percentage">${percent}%</span>
+                        <span class="option-votes">(${opt.votes.toLocaleString()})</span>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="poll-footer">
+              <span>Total: ${poll.totalVotes.toLocaleString()} vote${poll.totalVotes !== 1 ? 's' : ''}</span>
+              ${maxVotes > 0 ? `
+                <span class="leader-badge">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4 5 12h14l3-8-7 4-3-6-3 6-7-4z"></path><path d="M3 20h18"></path></svg>
+                  Leader
+                </span>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Helper to scroll and highlight shared poll from query parameter
+    let highlightedPollId = null;
+    function highlightSharedPollOnLoad() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const pollId = urlParams.get('poll');
+      if (pollId && pollId !== highlightedPollId) {
+        setTimeout(() => {
+          const element = document.getElementById(pollId);
+          if (element) {
+            highlightedPollId = pollId;
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            element.classList.add('highlighted');
+            
+            // Clean up the query param without page reload
+            window.history.replaceState({}, document.title, window.location.pathname);
+            
+            // Remove highlighting class after 6 seconds
+            setTimeout(() => {
+              element.classList.remove('highlighted');
+            }, 6000);
+          }
+        }, 300);
+      }
+    }
+
+    // Toast Notification System
+    function showToast(title, body, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      
+      let borderLeftColor = 'var(--primary-color)';
+      let iconSvg = '';
+      
+      if (type === 'success') {
+        borderLeftColor = 'var(--indicator-green)';
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--indicator-green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>`;
+      } else if (type === 'error') {
+        borderLeftColor = '#ef4444';
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
+      } else {
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
+      }
+      
+      toast.style.borderLeftColor = borderLeftColor;
+      toast.innerHTML = `
+        <span class="toast-icon">${iconSvg}</span>
+        <div class="toast-content">
+          <div class="toast-title">${escapeHtml(title)}</div>
+          <div class="toast-body">${escapeHtml(body)}</div>
+        </div>
+        <button class="toast-close" onclick="closeToast(this)">&times;</button>
+      `;
+      
+      container.appendChild(toast);
+      
+      // Auto remove toast after 5s
+      setTimeout(() => {
+        closeToast(toast.querySelector('.toast-close'));
+      }, 5000);
+    }
+
+    function closeToast(button) {
+      if (!button) return;
+      const toast = button.parentElement;
+      toast.classList.add('removing');
+      toast.addEventListener('animationend', () => {
+        toast.remove();
+      });
+    }
+
+    // HTML escape utility
+    function escapeHtml(text) {
+      if (typeof text !== 'string') return '';
+      return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Theme Toggle Functionality
+    function toggleTheme() {
+      const currentTheme = document.documentElement.getAttribute('data-theme');
+      const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+      setTheme(newTheme);
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      
+      const sunIcon = document.querySelector('.sun-icon');
+      const moonIcon = document.querySelector('.moon-icon');
+      
+      if (theme === 'light') {
+        sunIcon.style.display = 'block';
+        moonIcon.style.display = 'none';
+      } else {
+        sunIcon.style.display = 'none';
+        moonIcon.style.display = 'block';
+      }
+    }
+
+    // Initialize theme from storage
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    setTheme(savedTheme);
+  </script>
+</body>
+</html>

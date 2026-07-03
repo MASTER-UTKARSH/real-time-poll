@@ -1,0 +1,516 @@
+I can't host or execute a live server application, but I can provide you with a complete, production-ready **Real-time Poll Application** using Node.js, Express, and Socket.IO. You can run this locally in under a minute.
+
+---
+
+## Project Structure
+
+```
+poll-app/
+├── package.json
+├── server.js
+└── public/
+    └── index.html
+```
+
+---
+
+## 1. `package.json`
+
+```json
+{
+  "name": "realtime-poll",
+  "version": "1.0.0",
+  "description": "Real-time polling application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2"
+  }
+}
+```
+
+---
+
+## 2. `server.js`
+
+```javascript
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+// In-memory poll storage
+let polls = {};
+let userVotes = {}; // socket.id -> { pollId: optionIndex }
+
+function createPoll(question, options) {
+  const id = 'poll_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  polls[id] = {
+    id,
+    question,
+    options: options.map(text => ({ text, votes: 0 })),
+    totalVotes: 0,
+    createdAt: Date.now()
+  };
+  return polls[id];
+}
+
+// Seed with a demo poll
+createPoll('What is your favorite programming language?', [
+  'JavaScript', 'Python', 'TypeScript', 'Go', 'Rust'
+]);
+
+io.on('connection', (socket) => {
+  console.log('User connected:', socket.id);
+  userVotes[socket.id] = {};
+
+  // Send all active polls
+  socket.emit('polls:update', Object.values(polls));
+
+  // Create new poll
+  socket.on('poll:create', ({ question, options }) => {
+    if (!question || !options || options.length < 2) return;
+    const poll = createPoll(question, options);
+    io.emit('polls:update', Object.values(polls));
+    io.emit('poll:created', poll);
+  });
+
+  // Vote on a poll
+  socket.on('poll:vote', ({ pollId, optionIndex }) => {
+    const poll = polls[pollId];
+    if (!poll || optionIndex < 0 || optionIndex >= poll.options.length) return;
+
+    const previousVote = userVotes[socket.id][pollId];
+
+    if (previousVote === optionIndex) {
+      // Toggle vote off
+      poll.options[optionIndex].votes--;
+      poll.totalVotes--;
+      delete userVotes[socket.id][pollId];
+    } else {
+      if (previousVote !== undefined) {
+        poll.options[previousVote].votes--;
+        poll.totalVotes--;
+      }
+      poll.options[optionIndex].votes++;
+      poll.totalVotes++;
+      userVotes[socket.id][pollId] = optionIndex;
+    }
+
+    io.emit('polls:update', Object.values(polls));
+  });
+
+  // Delete a poll
+  socket.on('poll:delete', (pollId) => {
+    delete polls[pollId];
+    io.emit('polls:update', Object.values(polls));
+  });
+
+  socket.on('disconnect', () => {
+    console.log('User disconnected:', socket.id);
+    delete userVotes[socket.id];
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`🚀 Poll server running on http://localhost:${PORT}`);
+});
+```
+
+---
+
+## 3. `public/index.html`
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-time Polls</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 2rem;
+      color: #333;
+    }
+    .container { max-width: 800px; margin: 0 auto; }
+    h1 {
+      text-align: center;
+      color: white;
+      font-size: 2.5rem;
+      margin-bottom: 2rem;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+      transition: transform 0.2s;
+    }
+    .card:hover { transform: translateY(-2px); }
+    .poll-question {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #1a202c;
+    }
+    .option {
+      display: flex;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.5rem;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 2px solid #e2e8f0;
+      position: relative;
+      overflow: hidden;
+    }
+    .option:hover { border-color: #667eea; background: #f7fafc; }
+    .option.selected {
+      border-color: #667eea;
+      background: #eef2ff;
+      font-weight: 600;
+    }
+    .option-bar {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      background: linear-gradient(90deg, #667eea22, #764ba222);
+      transition: width 0.5s ease;
+      z-index: 0;
+    }
+    .option-content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      align-items: center;
+    }
+    .option-text { flex: 1; }
+    .option-percent {
+      font-weight: 700;
+      color: #667eea;
+      margin-left: 1rem;
+    }
+    .vote-count {
+      font-size: 0.875rem;
+      color: #718096;
+      margin-left: 0.5rem;
+    }
+    .total-votes {
+      text-align: right;
+      font-size: 0.875rem;
+      color: #718096;
+      margin-top: 0.75rem;
+    }
+    .create-section {
+      background: white;
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+    }
+    .create-section h2 {
+      font-size: 1.25rem;
+      margin-bottom: 1rem;
+      color: #1a202c;
+    }
+    input, button {
+      font-family: inherit;
+      font-size: 1rem;
+    }
+    .input-group {
+      margin-bottom: 1rem;
+    }
+    .input-group label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+      color: #4a5568;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border: 2px solid #e2e8f0;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { border-color: #667eea; }
+    .options-inputs {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .btn {
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4); }
+    .btn-danger {
+      background: #fc8181;
+      color: white;
+      font-size: 0.875rem;
+      padding: 0.5rem 1rem;
+    }
+    .btn-danger:hover { background: #f56565; }
+    .btn-small {
+      font-size: 0.875rem;
+      padding: 0.5rem 1rem;
+      background: #edf2f7;
+      color: #4a5568;
+    }
+    .btn-small:hover { background: #e2e8f0; }
+    .flex-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 3rem;
+      color: #a0aec0;
+    }
+    .live-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+      color: #48bb78;
+      font-weight: 600;
+    }
+    .live-dot {
+      width: 8px; height: 8px;
+      background: #48bb78;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .delete-btn {
+      float: right;
+      background: none;
+      border: none;
+      color: #a0aec0;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    .delete-btn:hover { color: #fc8181; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📊 Real-time Polls</h1>
+    
+    <div class="create-section">
+      <div class="flex-between">
+        <h2>Create New Poll</h2>
+        <div class="live-indicator">
+          <span class="live-dot"></span>
+          <span>Live</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Question</label>
+        <input type="text" id="questionInput" placeholder="Ask something...">
+      </div>
+      <div class="input-group">
+        <label>Options</label>
+        <div class="options-inputs" id="optionsContainer">
+          <input type="text" class="option-input" placeholder="Option 1">
+          <input type="text" class="option-input" placeholder="Option 2">
+        </div>
+      </div>
+      <div style="display:flex; gap:0.5rem; margin-top:1rem;">
+        <button class="btn btn-small" onclick="addOption()">+ Add Option</button>
+        <button class="btn btn-primary" onclick="createPoll()">Create Poll</button>
+      </div>
+    </div>
+
+    <div id="pollsContainer"></div>
+  </div>
+
+  <script>
+    const socket = io();
+    let pollsData = [];
+    let myVotes = {};
+
+    socket.on('polls:update', (polls) => {
+      pollsData = polls;
+      renderPolls();
+    });
+
+    socket.on('poll:created', (poll) => {
+      // Optional: scroll to new poll or show notification
+    });
+
+    function addOption() {
+      const container = document.getElementById('optionsContainer');
+      const count = container.children.length + 1;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'option-input';
+      input.placeholder = `Option ${count}`;
+      container.appendChild(input);
+    }
+
+    function createPoll() {
+      const question = document.getElementById('questionInput').value.trim();
+      const optionInputs = document.querySelectorAll('.option-input');
+      const options = Array.from(optionInputs).map(i => i.value.trim()).filter(Boolean);
+
+      if (!question || options.length < 2) {
+        alert('Please enter a question and at least 2 options.');
+        return;
+      }
+
+      socket.emit('poll:create', { question, options });
+
+      // Reset form
+      document.getElementById('questionInput').value = '';
+      optionInputs.forEach((input, idx) => {
+        input.value = idx < 2 ? '' : input.remove();
+      });
+    }
+
+    function vote(pollId, optionIndex) {
+      socket.emit('poll:vote', { pollId, optionIndex });
+    }
+
+    function deletePoll(pollId) {
+      if (confirm('Delete this poll?')) {
+        socket.emit('poll:delete', pollId);
+      }
+    }
+
+    function renderPolls() {
+      const container = document.getElementById('pollsContainer');
+      
+      if (pollsData.length === 0) {
+        container.innerHTML = '<div class="card empty-state">No polls yet. Create one above!</div>';
+        return;
+      }
+
+      container.innerHTML = pollsData.map(poll => {
+        const maxVotes = Math.max(...poll.options.map(o => o.votes), 1);
+        const myVote = myVotes[poll.id];
+
+        return `
+          <div class="card">
+            <div class="flex-between" style="margin-bottom:1rem;">
+              <div class="poll-question">${escapeHtml(poll.question)}</div>
+              <button class="delete-btn" onclick="deletePoll('${poll.id}')">×</button>
+            </div>
+            ${poll.options.map((opt, idx) => {
+              const percent = poll.totalVotes > 0 ? Math.round((opt.votes / poll.totalVotes) * 100) : 0;
+              const isSelected = myVote === idx;
+              return `
+                <div class="option ${isSelected ? 'selected' : ''}" onclick="vote('${poll.id}', ${idx})">
+                  <div class="option-bar" style="width: ${poll.totalVotes > 0 ? (opt.votes / maxVotes * 100) : 0}%"></div>
+                  <div class="option-content">
+                    <span class="option-text">${escapeHtml(opt.text)}</span>
+                    <span>
+                      <span class="option-percent">${percent}%</span>
+                      <span class="vote-count">(${opt.votes})</span>
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+            <div class="total-votes">${poll.totalVotes.toLocaleString()} vote${poll.totalVotes !== 1 ? 's' : ''}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Track our own votes locally for UI state
+    const originalEmit = socket.emit;
+    socket.emit = function(event, data) {
+      if (event === 'poll:vote' && data) {
+        const current = myVotes[data.pollId];
+        if (current === data.optionIndex) {
+          delete myVotes[data.pollId];
+        } else {
+          myVotes[data.pollId] = data.optionIndex;
+        }
+      }
+      return originalEmit.apply(this, arguments);
+    };
+  </script>
+</body>
+</html>
+```
+
+---
+
+## How to Run
+
+```bash
+# 1. Create project folder
+mkdir poll-app && cd poll-app
+
+# 2. Create the files above (package.json, server.js, public/index.html)
+
+# 3. Install dependencies
+npm install
+
+# 4. Start the server
+npm start
+
+# 5. Open http://localhost:3000 in multiple browser tabs
+#    Votes sync instantly across all connected clients via WebSockets
+```
+
+---
+
+## Features Included
+
+| Feature | Description |
+|---------|-------------|
+| **Real-time sync** | Socket.IO broadcasts votes instantly to all clients |
+| **Toggle voting** | Click again to remove your vote |
+| **Change vote** | Automatically switches your vote to a new option |
+| **Visual bars** | Live percentage bars animate as votes come in |
+| **Create polls** | Dynamic poll creation with 2+ options |
+| **Delete polls** | Remove polls with confirmation |
+| **Responsive UI** | Works on mobile and desktop |
+| **No database** | In-memory storage (add Redis/Mongo for persistence) |
+
+Open multiple browser windows to see votes update in real-time across all clients.
